@@ -4,7 +4,7 @@ import { CHECKLIST_SECTIONS } from './data/checklists.js'
 import { sunTimes, formatTime } from './lib/sun.js'
 import { useStoredState } from './lib/storage.js'
 import { useWeather } from './lib/useWeather.js'
-import { compassPoint, rateHour, worst } from './lib/weather.js'
+import { compassPoint, hoursFromNow, rateHour, worst } from './lib/weather.js'
 
 const DEFAULT_SETTINGS = {
   marina: 'herzliya',
@@ -100,6 +100,8 @@ export default function App() {
         </div>
       </header>
 
+      <NowBar settings={settings} weather={weather} marina={marina} now={now} />
+
       <main className="grid">
         <GoNoGoCard settings={settings} weather={weather} />
         <DaylightCard marina={marina} now={now} />
@@ -116,15 +118,102 @@ export default function App() {
   )
 }
 
+const SHORT_STATUS = { go: 'GO', caution: 'זהירות', nogo: 'NO-GO' }
+const STALE_MS = 60 * 60 * 1000
+
+// The glance: one band at the top that answers "can I go / am I OK" without
+// scrolling. Big numbers for reading in sun, on a phone, with wet hands.
+function NowBar({ settings, weather, marina, now }) {
+  const { data, status } = weather
+  const hours = hoursFromNow(data).map((h) => ({ ...h, rating: rateHour(h, settings) }))
+  const cur = hours[0]
+  const ahead = hours.slice(0, 13)
+  const statusOf = (h) => worst(Object.values(h.rating))
+  // The big word is now. Below it, when things get worse in the next
+  // 12 hours: the first hour of caution and the first hour of no-go.
+  const curStatus = cur ? statusOf(cur) : null
+  const ORDER = { go: 0, caution: 1, nogo: 2 }
+  const escalations = cur
+    ? ['caution', 'nogo']
+        .filter((lvl) => ORDER[lvl] > ORDER[curStatus])
+        .map((lvl) => ({ lvl, hour: ahead.slice(1).find((h) => ORDER[statusOf(h)] >= ORDER[lvl]) }))
+        .filter((e) => e.hour)
+    : []
+
+  const sun = sunTimes(now, marina.lat, marina.lon)
+  let light = { value: '—', label: 'שעות אור' }
+  if (sun) {
+    if (now < sun.sunrise) light = { value: formatDuration(sun.sunrise - now), label: 'עד הזריחה' }
+    else if (now > sun.sunset) light = { value: 'חושך', label: `זריחה ${formatTime(sun.sunrise)}` }
+    else light = { value: formatDuration(sun.sunset - now), label: `אור עד ${formatTime(sun.sunset)}` }
+  }
+
+  const age = data?.fetchedAt ? now - data.fetchedAt : null
+  const stale = age != null && age > STALE_MS
+  let source = 'טוען תחזית…'
+  if (data?.fetchedAt) source = `תחזית מ-${formatTime(data.fetchedAt)}`
+  if (stale) source = `תחזית ישנה, מ-${formatTime(data.fetchedAt)}`
+  if (!data && status === 'error') source = 'אין תחזית. בדוק חיבור.'
+
+  const statusClass = curStatus ? `nowbar-${curStatus}` : 'nowbar-pending'
+
+  return (
+    <section className={`nowbar ${statusClass}`} aria-label="תמונת מצב עכשיו">
+      <div className="nowbar-status">
+        <span className="nowbar-verdict">{curStatus ? SHORT_STATUS[curStatus] : '…'}</span>
+        <span className="nowbar-sub">
+          {!cur
+            ? marina.name
+            : escalations.length
+              ? escalations.map((e) => `${SHORT_STATUS[e.lvl]} מ-${e.hour.time.slice(11, 16)}`).join(' · ')
+              : 'יציב ב-12 השעות הקרובות'}
+        </span>
+      </div>
+      <dl className="nowbar-tiles">
+        <Tile label="רוח" rating={cur?.rating.wind} unit="kn" value={fmt(cur?.wind, 0)} note={cur ? compassPoint(cur.windDir) : ''} />
+        <Tile label="משבים" rating={cur?.rating.gust} unit="kn" value={fmt(cur?.gust, 0)} />
+        <Tile label="גל" rating={cur?.rating.wave} unit="m" value={fmt(cur?.wave, 1)} note={cur?.wavePeriod != null ? `${fmt(cur.wavePeriod, 0)}s` : ''} />
+        <Tile label={light.label} value={light.value} />
+        <Tile label="ברומטר" value={trendLabel(data?.pressureTrend) || '—'} text warn={data?.pressureTrend <= -3} />
+      </dl>
+      <p className={`nowbar-source ${stale ? 'is-stale' : ''}`}>
+        {source}
+        {status === 'loading' && data && ' · מרענן…'}
+      </p>
+    </section>
+  )
+}
+
+function Tile({ label, value, unit, note, rating, text, warn }) {
+  return (
+    <div className={`tile ${rating ? `tile-${rating}` : ''} ${warn ? 'tile-nogo' : ''}`}>
+      <dt>
+        {label}
+        {note && (
+          <>
+            {' · '}
+            <span className="tile-note num">{note}</span>
+          </>
+        )}
+      </dt>
+      <dd>
+        <span className={text ? 'tile-text' : 'num tile-num'}>{value}</span>
+        {unit && <span className="unit"> {unit}</span>}
+      </dd>
+    </div>
+  )
+}
+
 const STATUS_TEXT = { go: 'GO · אפשר לצאת', caution: 'זהירות', nogo: 'NO-GO · לא לצאת' }
 
 function GoNoGoCard({ settings, weather }) {
   const { status, data, reload } = weather
   const limits = settings
-  const now = data?.now
+  const fromNow = hoursFromNow(data).slice(0, 13)
+  const now = fromNow[0]
   const ratingsNow = now ? rateHour(now, limits) : {}
-  const ahead = data ? data.hours.map((h) => ({ ...h, rating: rateHour(h, limits) })) : []
-  const overall = data ? worst(ahead.flatMap((h) => Object.values(h.rating))) : null
+  const ahead = fromNow.map((h) => ({ ...h, rating: rateHour(h, limits) }))
+  const overall = ahead.length ? worst(ahead.flatMap((h) => Object.values(h.rating))) : null
   const trend = data?.pressureTrend
 
   const rows = now
