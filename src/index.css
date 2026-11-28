@@ -295,3 +295,73 @@ select:focus-visible, input:focus-visible, button:focus-visible {
 
 .windy { position: relative; aspect-ratio: 4 / 3; max-width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .windy iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+/* Now bar: the glance band. Sticky so it stays in view while scrolling,
+   with numbers sized for reading at arm's length in sunlight. */
+.nowbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  align-items: center;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
+}
+.nowbar-go { border-color: var(--go); }
+.nowbar-caution { border-color: var(--caution); }
+.nowbar-nogo { border-color: var(--nogo); }
+
+.nowbar-status { display: grid; gap: 2px; min-width: 7.5rem; }
+.nowbar-verdict {
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  line-height: 1;
+}
+.nowbar-go .nowbar-verdict { color: var(--go); }
+.nowbar-caution .nowbar-verdict { color: var(--caution); }
+.nowbar-nogo .nowbar-verdict { color: var(--nogo); }
+.nowbar-pending .nowbar-verdict { color: var(--muted); }
+.nowbar-sub { font-weight: 600; font-size: 0.9rem; color: var(--muted); }
+
+.nowbar-tiles {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.tile {
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: var(--pending-bg);
+  min-width: 0;
+}
+.tile dt { font-size: 0.8rem; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile dd { margin: 0; line-height: 1.15; white-space: nowrap; }
+.tile-num { font-size: 1.7rem; font-weight: 600; }
+.tile-text { font-size: 1.15rem; font-weight: 700; }
+.tile .unit { font-family: var(--font-data); font-size: 0.8rem; color: var(--muted); }
+.tile-note { font-size: 0.8rem; font-weight: 500; }
+.tile-go { background: var(--go-bg); }
+.tile-caution { background: var(--caution-bg); }
+.tile-nogo { background: var(--nogo-bg); }
+.tile-caution .tile-num { color: var(--caution); }
+.tile-nogo .tile-num, .tile-nogo .tile-text { color: var(--nogo); }
+
+.nowbar-source { grid-column: 1 / -1; margin: 0; font-size: 0.8rem; color: var(--muted); }
+.nowbar-source.is-stale { color: var(--caution); font-weight: 700; }
+
+@media (max-width: 640px) {
+  .nowbar { grid-template-columns: 1fr; padding: 10px 12px; margin-inline: -4px; }
+  .nowbar-status { grid-auto-flow: column; justify-content: start; align-items: baseline; gap: 10px; }
+  .nowbar-verdict { font-size: 2rem; }
+  .nowbar-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .tile { grid-column: span 2; }
+  .tile:nth-child(n + 4) { grid-column: span 3; }
+  .tile-num { font-size: 1.45rem; }
+}

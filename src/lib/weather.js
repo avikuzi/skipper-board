@@ -62,7 +62,7 @@ export async function fetchWeather({ lat, lon }) {
 }
 
 // Open-Meteo returns local times as "YYYY-MM-DDTHH:00" in the requested zone.
-function currentHourKey() {
+export function currentHourKey() {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Jerusalem',
     year: 'numeric',
@@ -97,4 +97,15 @@ export function rateHour(h, limits) {
     gust: rate(h.gust, limits.maxGust),
     wave: rate(h.wave, limits.maxWave),
   }
+}
+
+// The forecast row for the current hour and the rows after it. A cached
+// forecast keeps working as the hours pass, until it runs out.
+export function hoursFromNow(data) {
+  if (!data) return []
+  const key = currentHourKey()
+  const i = data.hours.findIndex((h) => h.time >= key)
+  if (i === -1) return []
+  // If the first row is later than now, the current hour is the one before.
+  return data.hours[i].time === key || i === 0 ? data.hours.slice(i) : data.hours.slice(i - 1)
 }
